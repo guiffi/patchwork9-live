@@ -19,7 +19,7 @@
 
 // The cut-outs. To use other PNGs, put them in the cutouts folder
 // and write their names here.
-const FILES = ['cutouts/mountain.png', 'cutouts/valley.png', 'cutouts/trees.png'];
+// (The list itself is under URBAN below: the page starts full of urban pieces.)
 
 // The one-of-a-kind pieces: a second class of item. Each appears
 // exactly ONCE, and is pasted solid on top instead of multiplied.
@@ -27,7 +27,8 @@ const FILES = ['cutouts/mountain.png', 'cutouts/valley.png', 'cutouts/trees.png'
 // repeated and melting into each other. The cat is the subject. If it
 // were multiplied it would sink into the dark trees and disappear,
 // and three cats would make it a pattern, not a character.
-const ONE_OFFS = ['cutouts/cat.png'];
+// Empty for now: the starting page is only urban. The cat is in the gallery.
+const ONE_OFFS = [];
 
 // How wide a one-of-a-kind piece is, as a share of the page width.
 const ONE_OFF_SIZE = 0.09;
@@ -39,7 +40,7 @@ const ONE_OFF_SIZE = 0.09;
 // to read them in. Add a number to this list to get more copies.
 // WHY not bigger: multiply darkens every overlap. Pieces as wide as
 // the page all pile up in the middle and it turns to black mud.
-const SIZES = [0.6, 0.4, 0.25];
+const SIZES = [0.5, 0.35, 0.25];
 
 // How far a piece may be turned, in degrees, either way.
 // WHY so little: a piece glued by hand is never perfectly straight,
@@ -53,6 +54,22 @@ const FAINTEST = 0.5;
 
 // How big the page is, in windows (3 = 3 windows across and 3 down).
 const PAGE = 3;
+
+
+// The urban pieces: signs, cones, cables... Every other PNG is bio
+// (nature). To move a PNG to the urban side, add its file name here.
+const URBAN = ['Attendez.png', 'Cable.png', 'Cone.png', 'Feu.rouge.png', 'Go.png',
+               'IMG_3523.png', 'Panneau.png', 'Panneau2.png', 'Passage.png',
+               'Plafond.png', 'Rond.png', 'Rouge.png', 'Routier.png'];
+
+// How many urban pieces may be on the page at once, for everyone together.
+// WHY a limit: signs are how people talk to each other here, but every
+// sign makes the world less green. Few signs, chosen well.
+const MAX_URBAN = 5;
+
+// The page starts FULL of urban pieces: every urban PNG, once per size.
+// Everyone together clears them into the bin to make room for nature.
+const FILES = URBAN.map(f => 'cutouts/' + f);
 
 
 // ---------------------------------------------------------------
@@ -71,6 +88,7 @@ let held = null;    // the piece the mouse is carrying right now (null = none)
 // so we never try to draw a picture that is still loading.
 function preload() {
   cutouts = FILES.map(file => loadImage(file));
+  cutouts.forEach((img, i) => img.fileName = URBAN[i]);   // so isUrban() knows them
   oneOffs = ONE_OFFS.map(file => loadImage(file));
 }
 
@@ -175,6 +193,7 @@ function addPngs(files, list, add) {
     // p5 can load it exactly like a file from the cutouts folder.
     // The PNG never leaves your computer.
     loadImage(URL.createObjectURL(file), img => {
+      img.fileName = file.name;   // so isUrban() can tell what it is
       list.push(img);
       add(img);      // paste it on the current page, without reshuffling the rest
       redraw();
@@ -194,9 +213,118 @@ const GALLERY_SIZE = 0.25;
 // even if you paste it ten times.
 const galleryImgs = {};
 
-function galleryImg(src) {
-  if (!galleryImgs[src]) galleryImgs[src] = loadImage(src, () => redraw());
-  return galleryImgs[src];
+function galleryImg(src, whenLoaded) {
+  if (!galleryImgs[src]) {
+    galleryImgs[src] = loadImage(src, img => {
+      redraw();
+      (img.waiting || []).forEach(f => f());   // pastes that were waiting for this picture
+      img.waiting = null;
+    });
+    galleryImgs[src].waiting = [];
+  }
+  const img = galleryImgs[src];
+  if (whenLoaded) img.waiting ? img.waiting.push(whenLoaded) : whenLoaded();
+  return img;
+}
+
+// Is this piece urban? We look at its file name.
+function fileOf(src) { return decodeURIComponent(src.split('/').pop()); }
+function isUrban(p) {
+  const name = p.src ? fileOf(p.src) : p.img.fileName;
+  return URBAN.includes(name);
+}
+
+// The bar at the top: how much of the page is urban (orange, left)
+// and how much is bio (green, right). Each piece counts for its area
+// on the page, so a big sign weighs more than a small one.
+function updateBar() {
+  let urban = 0, bio = 0, signs = 0;
+  for (const p of pieces) {
+    const ratio = p.img.width ? p.img.height / p.img.width : 1;   // picture may still be loading
+    const area = p.size * p.size * ratio;
+    if (isUrban(p)) { urban += area; signs++; } else bio += area;
+  }
+  const u = urban + bio ? Math.round(100 * urban / (urban + bio)) : 0;
+  document.getElementById('urbanPart').style.width = u + '%';
+  document.getElementById('urbanPct').textContent = 'urban ' + u + '%';
+  document.getElementById('bioPct').textContent = 'bio ' + (100 - u) + '%';
+  document.getElementById('signsLeft').textContent =
+    'signs left: ' + Math.max(0, MAX_URBAN - signs) + ' / ' + MAX_URBAN;
+  return signs;
+}
+
+// No more signs allowed: the counter blinks instead of pasting.
+function refuseSign() {
+  const el = document.getElementById('signsLeft');
+  el.classList.remove('refused');
+  void el.offsetWidth;            // restart the blink animation
+  el.classList.add('refused');
+}
+
+
+// ---------------------------------------------------------------
+// 4d. CLEAR FIRST, THEN PLANT
+// A bio piece cannot be glued on top of an urban one: the urban
+// piece has to go to the bin first. We look at the real drawn shapes,
+// not the rectangles, so the empty corners of a PNG do not count.
+// ---------------------------------------------------------------
+
+// A tiny 48 x 48 map of where a picture is solid (true) or see-through.
+// WHY so small: the PNGs are huge; 48 x 48 is enough to know if two
+// shapes touch, and it is made only once per picture.
+const MASK = 48;
+function maskOf(img) {
+  if (!img.width) return null;              // still loading: we cannot tell yet
+  if (img.solidMap) return img.solidMap;
+  const c = document.createElement('canvas');
+  c.width = c.height = MASK;
+  const ctx = c.getContext('2d');
+  ctx.drawImage(img.canvas, 0, 0, MASK, MASK);
+  const a = ctx.getImageData(0, 0, MASK, MASK).data;
+  img.solidMap = [];
+  for (let i = 0; i < MASK * MASK; i++) img.solidMap.push(a[i * 4 + 3] > 40);
+  return img.solidMap;
+}
+
+// Is the page point (px, py), in pixels, on a solid part of piece p?
+function covers(p, px, py) {
+  const w = p.size * windowWidth;
+  const h = w * (p.img.width ? p.img.height / p.img.width : 1);
+  // Undo the piece's move and turn, to land in the picture's own coordinates.
+  const dx = px - p.x * width, dy = py - p.y * height;
+  const a = -p.angle * Math.PI / 180;
+  const u = (dx * Math.cos(a) - dy * Math.sin(a)) / w + 0.5;
+  const v = (dx * Math.sin(a) + dy * Math.cos(a)) / h + 0.5;
+  if (u < 0 || u >= 1 || v < 0 || v >= 1) return false;
+  const m = maskOf(p.img);
+  return m ? m[Math.floor(v * MASK) * MASK + Math.floor(u * MASK)] : true;
+}
+
+// Does bio piece b touch any urban piece? We test a grid of points
+// over b, and look for one that is solid in b AND in an urban piece.
+function touchesUrban(b) {
+  const urban = pieces.filter(p => p !== b && isUrban(p));
+  if (!urban.length) return false;
+  const w = b.size * windowWidth;
+  const h = w * (b.img.width ? b.img.height / b.img.width : 1);
+  const r = Math.hypot(w, h) / 2;            // a square that holds the piece at any tilt
+  const STEPS = 30;
+  for (let i = 0; i <= STEPS; i++) {
+    for (let j = 0; j <= STEPS; j++) {
+      const px = b.x * width - r + 2 * r * i / STEPS;
+      const py = b.y * height - r + 2 * r * j / STEPS;
+      if (covers(b, px, py) && urban.some(p => covers(p, px, py))) return true;
+    }
+  }
+  return false;
+}
+
+// "Clear this spot first": a short message in the middle of the window.
+function refuseSpot() {
+  const el = document.getElementById('notice');
+  el.classList.remove('show');
+  void el.offsetWidth;            // restart the fade
+  el.classList.add('show');
 }
 
 // Ask the server which PNGs are in the folder and show one thumbnail each.
@@ -210,6 +338,7 @@ function buildGallery() {
       thumb.src = src;
       thumb.title = file;
       thumb.loading = 'lazy';
+      if (URBAN.includes(file)) thumb.classList.add('urban');      // orange frame in the gallery
       thumb.draggable = true;
       thumb.onclick = () => pasteFromGallery(src, 0.5, 0.5);         // click: paste in the middle
       thumb.ondragstart = e => e.dataTransfer.setData('text/plain', src);
@@ -232,6 +361,13 @@ function buildGallery() {
 // WHY "src" is kept on the piece: other people's browsers need the file
 // name to load the same picture when the piece is shared with them.
 function pasteFromGallery(src, x, y) {
+  // An urban piece only fits if the page has not used all its signs.
+  if (URBAN.includes(fileOf(src)) && updateBar() >= MAX_URBAN) return refuseSign();
+  // Wait for the picture: we need its shape to know what it would cover.
+  galleryImg(src, () => pasteLoaded(src, x, y));
+}
+
+function pasteLoaded(src, x, y) {
   const multiply = document.getElementById('galleryMultiply').checked;
   const p = {
     id: 'g' + Date.now() + Math.floor(Math.random() * 1e6),   // unique across everyone's browsers
@@ -244,6 +380,8 @@ function pasteFromGallery(src, x, y) {
     alpha: 1,
     solo: !multiply,
   };
+  // Nature cannot grow on top of the city: clear the spot first.
+  if (!isUrban(p) && touchesUrban(p)) return refuseSpot();
   // Same rule as the rest: solid pieces on top, multiplied ones underneath.
   if (p.solo) pieces.push(p); else pieces.unshift(p);
   socket.emit('add', pieceData(p));
@@ -303,6 +441,8 @@ function draw() {
 
     pop();                               // put the page back straight for the next piece
   }
+
+  updateBar();   // every change to the page passes through here, so the bar is always right
 }
 
 
@@ -326,6 +466,8 @@ function mousePressed(event) {
 
   // Remember where on the piece we grabbed it, so it does not jump
   // to the mouse but stays under the finger.
+  held.fromX = held.x;     // where it was, in case it has to go back
+  held.fromY = held.y;
   held.grabX = held.x - mouseX / width;
   held.grabY = held.y - mouseY / height;
 }
@@ -342,6 +484,13 @@ function mouseReleased() {
   if (held && dist(winMouseX, winMouseY, windowWidth - 60, windowHeight - 60) < 50) {
     pieces.splice(pieces.indexOf(held), 1); 
     socket.emit('remove', held.id);  // take this piece out of the list
+    redraw();
+  } else if (held && !isUrban(held) && touchesUrban(held)) {
+    // A bio piece dropped on the city: it slides back where it was.
+    held.x = held.fromX;
+    held.y = held.fromY;
+    socket.emit('move', { id: held.id, x: held.x, y: held.y });
+    refuseSpot();
     redraw();
   }
   held = null;

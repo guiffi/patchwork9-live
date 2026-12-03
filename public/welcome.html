@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Patchwork 9</title>
+
+  <style>
+    /* Caractères L1: the lettering of French road signs.
+       The file is in public/fonts, so visitors see it even without it installed. */
+    @font-face {
+      font-family: 'Caracteres L1';
+      src: url('fonts/CaracteresL1.ttf') format('truetype');
+    }
+
+    /* The first page a newcomer sees: one big picture to throw away. */
+    html, body { margin: 0; height: 100%; }
+    body {
+      background: #fff; font: 14px 'Caracteres L1', sans-serif; overflow: hidden;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      transition: background 1.2s;
+    }
+    /* Once the picture is in the bin, the page turns green. */
+    body.green { background: #4caf50; }
+
+    /* WELCOME, as big as the window allows, behind the sign.
+       The picture is pasted on top of it, like a sign in front of a wall.
+       vw = share of the window width, so the word always fills the width. */
+    #panel {
+      position: fixed; inset: 0; z-index: 0;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 21vw; line-height: 1; white-space: nowrap;
+      pointer-events: none; user-select: none;
+    }
+
+    /* The small text, at the bottom of the window. */
+    #intro {
+      position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 2;
+      width: min(520px, 70vw); margin: 0; font-size: 13px; text-align: center;
+    }
+
+    /* The big picture. Drag it to the bin. touch-action: none so a finger
+       drags the picture instead of scrolling the page. */
+    #big {
+      height: 70vh; max-width: 90vw; object-fit: contain;
+      cursor: grab; touch-action: none; user-select: none; -webkit-user-drag: none;
+      position: relative; z-index: 1;   /* on top of WELCOME */
+      transition: transform 0.6s, opacity 0.6s;
+    }
+    #big.dragging { cursor: grabbing; transition: none; }
+    #big.gone { opacity: 0; }
+
+    /* Same bin as on the collage page, same corner. */
+    #trash { position: fixed; z-index: 2; right: 20px; bottom: 20px; width: 80px; transition: transform 0.2s; }
+    #trash.over { transform: scale(1.25); }
+  </style>
+</head>
+<body>
+  <div id="panel">Welcome</div>
+
+  <p id="intro">
+    Welcome to the messy world: communicate with signalétiques to build your
+    collective perfect world of biophilia. To start, put this thing in the
+    trash. Let's make this space a beautiful green.
+  </p>
+
+  <!-- The big picture. Change src to use another one. -->
+  <img id="big" src="cutouts/Panneau.png" alt="A road sign to throw away">
+
+  <img id="trash" src="cutouts/trashasset1.png" alt="Bin">
+
+  <script>
+    const big = document.getElementById('big');
+    const trash = document.getElementById('trash');
+    let start = null;   // where the pointer was when the drag began
+    let at = { x: 0, y: 0 };   // how far the picture has been moved so far (it stays where you drop it)
+
+    // Is the pointer over the bin? (a little margin makes it easier to hit)
+    function overTrash(e) {
+      const r = trash.getBoundingClientRect();
+      return e.clientX > r.left - 30 && e.clientX < r.right + 30 &&
+             e.clientY > r.top - 30 && e.clientY < r.bottom + 30;
+    }
+
+    big.addEventListener('pointerdown', e => {
+      // Start from where the picture already is, so it does not jump back.
+      start = { x: e.clientX - at.x, y: e.clientY - at.y };
+      big.setPointerCapture(e.pointerId);
+      big.classList.add('dragging');
+    });
+
+    big.addEventListener('pointermove', e => {
+      if (!start) return;
+      // The picture follows the pointer, and shrinks as it nears the bin.
+      const dx = e.clientX - start.x, dy = e.clientY - start.y;
+      big.style.transform = `translate(${dx}px, ${dy}px) scale(${overTrash(e) ? 0.3 : 1})`;
+      trash.classList.toggle('over', overTrash(e));
+    });
+
+    big.addEventListener('pointerup', e => {
+      if (!start) return;
+      const start0 = start;
+      start = null;
+      big.classList.remove('dragging');
+      trash.classList.remove('over');
+
+      if (!overTrash(e)) {
+        // Not on the bin: the picture stays right where you let go.
+        at = { x: e.clientX - start0.x, y: e.clientY - start0.y };
+        big.style.transform = `translate(${at.x}px, ${at.y}px)`;
+        return;
+      }
+
+      // In the bin: the picture disappears, the page turns green,
+      // then we go to the collage page (gallery, board, ...).
+      const dx = e.clientX - start0.x, dy = e.clientY - start0.y;
+      big.style.transform = `translate(${dx}px, ${dy}px) scale(0.05)`;
+      big.classList.add('gone');
+      document.body.classList.add('green');
+      // Remember this visitor, so next time they go straight to the collage.
+      try { localStorage.setItem('welcomed', '1'); } catch (err) {}
+      setTimeout(() => { location.href = 'index.html'; }, 1500);
+    });
+  </script>
+</body>
+</html>

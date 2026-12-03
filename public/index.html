@@ -5,6 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Patchwork 9</title>
 
+  <!-- Newcomers see the welcome page first. Once they have thrown its
+       picture in the bin, welcome.html remembers them and sends them here. -->
+  <script>
+    try { if (!localStorage.getItem('welcomed')) location.replace('welcome.html'); } catch (e) {}
+  </script>
+
   <!-- p5.js does the drawing. Same version as patchwork8, so nothing new to learn. -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.11.1/p5.min.js"></script>
 
@@ -29,7 +35,7 @@
     /* The gallery: a strip down the left side with every PNG of the cutouts folder.
        Click a picture to paste it in the middle, or drag it onto the page. */
     #gallery {
-      position: fixed; left: 0; top: 0; bottom: 36px; width: 180px;
+      position: fixed; left: 0; top: 32px; bottom: 36px; width: 180px;
       overflow-y: auto; background: rgba(255,255,255,0.95);
       border-right: 1px solid #ddd; padding: 8px; box-sizing: border-box;
       font: 13px sans-serif; display: none;
@@ -41,9 +47,44 @@
       background: #f4f4f4; border-radius: 4px;
     }
     #gallery img:hover { outline: 2px solid #000; }
+    #gallery img.urban { box-shadow: inset 0 0 0 2px #f08a24; }   /* urban pieces: orange frame */
+
+    /* The urban / bio bar across the top of the window.
+       Orange part on the left = urban, the green rest = bio. */
+    #meter {
+      position: fixed; top: 0; left: 0; right: 0; height: 32px; z-index: 2;
+      display: flex; align-items: center; gap: 10px; padding: 0 12px;
+      background: rgba(255,255,255,0.95); border-bottom: 1px solid #ddd;
+      font: 13px sans-serif;
+    }
+    #bar { flex: 1; height: 14px; background: #4caf50; border-radius: 7px; overflow: hidden; }
+    #urbanPart { height: 100%; width: 0; background: #f08a24; transition: width 0.4s; }
+    #urbanPct { color: #c76a10; min-width: 70px; }
+    #bioPct { color: #2e7d32; min-width: 55px; text-align: right; }
+    #signsLeft { min-width: 110px; text-align: right; }
+    /* Blinks red when you try to add a sign but none are left. */
+    #signsLeft.refused { animation: refused 0.3s 3; }
+    @keyframes refused { 50% { color: #d00; font-weight: bold; } }
+
+    /* "Clear this spot first": appears in the middle, then fades away. */
+    #notice {
+      position: fixed; left: 50%; top: 45%; transform: translate(-50%, -50%);
+      padding: 10px 16px; background: #f08a24; color: #fff; border-radius: 6px;
+      font: 15px sans-serif; pointer-events: none; opacity: 0; z-index: 3;
+    }
+    #notice.show { animation: notice 2s; }
+    @keyframes notice { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
   </style>
 </head>
 <body>
+  <!-- Filled in by updateBar() in sketch.js. -->
+  <div id="meter">
+    <span id="urbanPct">urban 0%</span>
+    <div id="bar"><div id="urbanPart"></div></div>
+    <span id="bioPct">bio 100%</span>
+    <span id="signsLeft"></span>
+  </div>
+
   <div id="help">
     Drag a piece to move it. Space: new collage. S: save as PNG.
     <!-- Clicking the word opens the file picker hidden inside it.
@@ -69,6 +110,8 @@
     <label><input type="checkbox" id="galleryMultiply"> multiply</label>
     <div class="grid"></div>
   </div>
+
+  <div id="notice">Clear the urban pieces here first: throw them in the bin.</div>
 
   <img id="trash" src="cutouts/trashasset1.png" alt="Bin">
 
