@@ -20,9 +20,25 @@ app.get('/api/cutouts', (req, res) => {
 // The server remembers the shared collage, so newcomers see the same one
 let layout = null;
 
+// The traffic light (1, 2, 3, soleil), the same for everyone.
+// Green: you may move and add. Red: freeze.
+// WHY on the server: one light for all, so everyone races the same clock.
+const GREEN = 20000, RED = 10000;   // milliseconds
+let light = { phase: 'green', endsAt: Date.now() + GREEN };
+// We send "how long is left", not the end time: two computers' clocks never agree.
+const lightData = () => ({ phase: light.phase, ms: light.endsAt - Date.now() });
+function nextLight() {
+  const green = light.phase === 'red';
+  light = { phase: green ? 'green' : 'red', endsAt: Date.now() + (green ? GREEN : RED) };
+  io.emit('light', lightData());
+  setTimeout(nextLight, green ? GREEN : RED);
+}
+setTimeout(nextLight, GREEN);
+
 io.on('connection', socket => {
   // Someone arrives: send them the current collage (or null if there is none yet)
   socket.emit('layout', layout);
+  socket.emit('light', lightData());
 
   // Someone dealt a new collage (Space): remember it, send it to everyone else
   socket.on('layout', data => {
@@ -41,6 +57,15 @@ io.on('connection', socket => {
     const p = layout && layout.find(p => p.id === d.id);
     if (p) { p.x = d.x; p.y = d.y; }
     socket.broadcast.emit('move', d);
+  });
+
+  // A push moved many pieces at once: same thing, in one message
+  socket.on('moves', list => {
+    for (const d of list) {
+      const p = layout && layout.find(p => p.id === d.id);
+      if (p) { p.x = d.x; p.y = d.y; }
+    }
+    socket.broadcast.emit('moves', list);
   });
 
   // Someone binned a piece: remove it, tell everyone else

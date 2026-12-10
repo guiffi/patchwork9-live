@@ -13,6 +13,8 @@
 
   <!-- p5.js does the drawing. Same version as patchwork8, so nothing new to learn. -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.11.1/p5.min.js"></script>
+  <!-- matter.js: the physics. Pieces push each other instead of piling up. -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
 
   <style>
     /* The collage is bigger than the window: scroll to see the rest. */
@@ -73,12 +75,25 @@
       font: 15px sans-serif; pointer-events: none; opacity: 0; z-index: 3;
     }
     #notice.show { animation: notice 2s; }
+
+    /* The traffic light, at the left of the top bar. */
+    #light { display: flex; align-items: center; gap: 6px; min-width: 150px; font-weight: bold; }
+    #light i { width: 16px; height: 16px; border-radius: 50%; background: #2e9e44; }
+    #light.orange i { background: #f5a300; animation: refused 0.5s infinite; }
+    #light.red i { background: #d22; }
+    #light.red { color: #d22; }
+
+    /* Red light: a red frame around the whole window. Freeze! */
+    #frame { position: fixed; inset: 0; pointer-events: none; z-index: 1;
+             box-shadow: inset 0 0 0 8px #d22; opacity: 0; transition: opacity 0.2s; }
+    body.red #frame { opacity: 1; }
     @keyframes notice { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
   </style>
 </head>
 <body>
   <!-- Filled in by updateBar() in sketch.js. -->
   <div id="meter">
+    <span id="light"><i></i><span id="lightText"></span></span>
     <span id="urbanPct">urban 0%</span>
     <div id="bar"><div id="urbanPart"></div></div>
     <span id="bioPct">bio 100%</span>
@@ -86,7 +101,8 @@
   </div>
 
   <div id="help">
-    Drag a piece to move it. Space: new collage. S: save as PNG.
+    Green light: drag pieces, they push each other. Red light: freeze, or your piece goes back to the start.
+    Space: new collage. S: save as PNG.
     <!-- Clicking the word opens the file picker hidden inside it.
          "multiple" lets you pick several PNGs at once.
          onchange runs once you have picked: it hands the files to sketch.js.
@@ -111,7 +127,8 @@
     <div class="grid"></div>
   </div>
 
-  <div id="notice">Clear the urban pieces here first: throw them in the bin.</div>
+  <div id="notice"></div>
+  <div id="frame"></div>
 
   <img id="trash" src="cutouts/trashasset1.png" alt="Bin">
 
