@@ -17,8 +17,8 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
 
   <style>
-    /* The collage is bigger than the window: scroll to see the rest. */
-    body { margin: 0; background: #fff; }
+    /* One screen, no scrolling: the page is the size of the window. */
+    body { margin: 0; background: #fff; overflow: hidden; }
     canvas { display: block; }
 
     /* The bin stays in the window's corner wherever you scroll. */
@@ -63,9 +63,7 @@
     #urbanPart { height: 100%; width: 0; background: #f08a24; transition: width 0.4s; }
     #urbanPct { color: #c76a10; min-width: 70px; }
     #bioPct { color: #2e7d32; min-width: 55px; text-align: right; }
-    #signsLeft { min-width: 110px; text-align: right; }
-    /* Blinks red when you try to add a sign but none are left. */
-    #signsLeft.refused { animation: refused 0.3s 3; }
+    /* Blinking, for the orange light. */
     @keyframes refused { 50% { color: #d00; font-weight: bold; } }
 
     /* "Clear this spot first": appears in the middle, then fades away. */
@@ -97,27 +95,12 @@
     <span id="urbanPct">urban 0%</span>
     <div id="bar"><div id="urbanPart"></div></div>
     <span id="bioPct">bio 100%</span>
-    <span id="signsLeft"></span>
   </div>
 
   <div id="help">
-    Green light: drag pieces, they push each other. Red light: freeze, or your piece goes back to the start.
-    Space: new collage. S: save as PNG.
-    <!-- Clicking the word opens the file picker hidden inside it.
-         "multiple" lets you pick several PNGs at once.
-         onchange runs once you have picked: it hands the files to sketch.js.
-         value = '' empties the picker, so the same PNG can be added twice. -->
-    <label>Add PNG cutout (multiply)
-      <input type="file" accept="image/png" multiple
-             onchange="addPngs(this.files, cutouts, addRepeated); this.value = ''">
-    </label>
-    ·
-    <label>Add PNG cutout (unique)
-      <input type="file" accept="image/png" multiple
-             onchange="addPngs(this.files, oneOffs, addOneOff); this.value = ''">
-    </label>
-    ·
-    <a onclick="document.getElementById('gallery').classList.toggle('open')">Gallery</a>
+    Green (5 s): grab a piece of city and push. Nature grows in the white space.
+    Red (20 s): the city comes back. Bin: gone for good. Space: new city. S: save.
+    · <a onclick="document.getElementById('gallery').classList.toggle('open')">Gallery</a>
   </div>
 
   <!-- Filled in by sketch.js with the PNGs of the cutouts folder. -->

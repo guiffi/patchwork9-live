@@ -1,163 +1,120 @@
 // ===============================================================
-// PATCHWORK 9 / COLLAGE
+// PATCHWORK 9 / THE MESSY CITY
 //
-// Three cut-outs (a mountain, a valley, some trees) are pasted on a
-// white page, several times each, the way you would with scissors,
-// paper and glue. Where two pieces overlap, they MULTIPLY: you see
-// both at once, darker, like two slides held up to the light.
-//
-// The pieces are physical (matter.js): they push each other instead of
-// piling up. A shared traffic light (1, 2, 3, soleil) says when you may play.
-//
-// One more piece is different: the cat. There is only one, and it is
-// pasted solid on top, like the last thing you glue down.
-//
-// The whole sketch is: load the PNGs, deal 9 pieces + the cat, draw them.
+// The page is one screen, and it starts as one big cluster of urban
+// pieces (signs, cones, cables...) that fills all of it.
+// A traffic light, the same for everyone, runs the game:
+//   - GREEN (5 s): grab a piece and use it like a bulldozer: it pushes
+//     the others away. Make a mess, make some white space.
+//   - RED (20 s): hands off. The city comes back like a magnet: every
+//     urban piece slides back home and the cluster closes again,
+//     pieces landing over and under each other.
+// Wherever there is white space, nature pops up like a plant growing.
+// But as soon as an urban piece touches a plant, the plant pops and is gone.
 // ===============================================================
 
 
 // ---------------------------------------------------------------
-// 1. SETTINGS (change these numbers to change the collage)
+// 1. SETTINGS (change these numbers to change the game)
 // ---------------------------------------------------------------
 
-// The cut-outs. To use other PNGs, put them in the cutouts folder
-// and write their names here.
-// (The list itself is under URBAN below: the page starts full of urban pieces.)
-
-// The one-of-a-kind pieces: a second class of item. Each appears
-// exactly ONCE, and is pasted solid on top instead of multiplied.
-// WHY a separate list: the landscapes are the "paper" of the collage,
-// repeated and melting into each other. The cat is the subject. If it
-// were multiplied it would sink into the dark trees and disappear,
-// and three cats would make it a pattern, not a character.
-// Empty for now: the starting page is only urban. The cat is in the gallery.
-const ONE_OFFS = [];
-
-// How wide a one-of-a-kind piece is, as a share of the page width.
-const ONE_OFF_SIZE = 0.09;
-
-// How wide each copy is, as a share of the page width.
-// Three sizes = three copies of each PNG, so 3 x 3 = 9 pieces.
-// WHY different sizes: in a collage, pieces of the same size all
-// shout equally loud. Big, medium and small give the eye an order
-// to read them in. Add a number to this list to get more copies.
-// WHY not bigger: multiply darkens every overlap. Pieces as wide as
-// the page all pile up in the middle and it turns to black mud.
-const SIZES = [0.28, 0.2, 0.14];
-
-// How far a piece may be turned, in degrees, either way.
-// WHY so little: a piece glued by hand is never perfectly straight,
-// but a mountain turned 90 degrees stops being a mountain.
-const TILT = 8;
-
-// The faintest a piece may be (1 = solid, 0 = invisible).
-// WHY: lighter pieces look like thin tracing paper, darker ones
-// like thick paper. Mixed together they give depth.
-const FAINTEST = 0.5;
-
-// How big the page is, in windows (3 = 3 windows across and 3 down).
-const PAGE = 3;
-
-
-// The urban pieces: signs, cones, cables... Every other PNG is bio
-// (nature). To move a PNG to the urban side, add its file name here.
+// The urban pieces: signs, cones, cables... Every other PNG of the
+// cutouts folder is nature. To move a PNG to the urban side, add its name here.
 const URBAN = ['Attendez.png', 'Cable.png', 'Cone.png', 'Feu.rouge.png', 'Go.png',
                'IMG_3523.png', 'Panneau.png', 'Panneau2.png', 'Passage.png',
                'Plafond.png', 'Rond.png', 'Rouge.png', 'Routier.png'];
-
-// How many urban pieces may be on the page at once, for everyone together.
-// WHY a limit: signs are how people talk to each other here, but every
-// sign makes the world less green. Few signs, chosen well.
-const MAX_URBAN = 5;
-
-// The page starts FULL of urban pieces: every urban PNG, once per size.
-// Everyone together clears them into the bin to make room for nature.
 const FILES = URBAN.map(f => 'cutouts/' + f);
+
+// Every urban PNG is on the page three times: big, medium, small
+// (as a share of the screen width).
+// WHY these sizes: 13 PNGs x 3 copies cover about one and a half
+// screens, so the cluster fills the whole page with pieces over and under.
+const SIZES = [0.2, 0.14, 0.1];
+
+// How far a piece may be turned, in degrees, either way.
+const TILT = 8;
+
+// The plants: smallest and biggest, as a share of the screen width.
+// WHY so far apart: tiny sprouts and big landscapes side by side look
+// like a real garden. A big plant that does not fit shrinks until it
+// does, so a big white space gets big nature, a crack gets a sprout.
+const PLANT_MIN = 0.03;
+const PLANT_MAX = 0.3;
+// At most this many plants at once, and one new plant at most every SPAWN_EVERY ms.
+const MAX_PLANTS = 30;
+const SPAWN_EVERY = 400;
+
+// The city is back home this long (ms) before the light turns green.
+// WHY: the page is full again when you are allowed to play.
+const ARRIVE_EARLY = 2000;
+
+// The city never stands still: every piece floats around its place.
+// FLOAT: how far, as a share of the screen width. FLOAT_SLOW / FLOAT_FAST:
+// the longest and shortest time (ms) for one sway, each piece has its own.
+// WHY: a city that breathes and drifts feels alive, and it keeps
+// brushing against the plants even when nobody plays.
+const FLOAT = 0.03;
+const FLOAT_FAST = 7000;
+const FLOAT_SLOW = 14000;
+
+// How many urban pieces the gallery may add (it can never go above this).
+const MAX_URBAN = 5;
+// How wide a gallery piece is when pasted, as a share of the screen width.
+const GALLERY_SIZE = 0.15;
 
 
 // ---------------------------------------------------------------
 // 2. THE THINGS WE REMEMBER
 // ---------------------------------------------------------------
-let cutouts = [];   // the 3 loaded landscape PNGs
-let oneOffs = [];   // the loaded one-of-a-kind PNGs (the cat)
-let pieces = [];    // every piece on the page: which PNG, where, how big, how tilted, how faint
-let held = null;    // the piece the mouse is carrying right now (null = none)
+let cutouts = [];      // the loaded urban PNGs
+let pieces = [];       // every piece on the page, drawn in this order (last = on top)
+let held = null;       // the piece the mouse is carrying (null = none)
+let natureSrcs = [];   // the nature PNGs a plant can be made of
+let iAmGardener = false;   // the server picks ONE browser to grow and crush the plants
+let dirty = true;      // something changed: draw the page again
+
 
 // ---------------------------------------------------------------
 // 3. LOADING AND STARTING
 // ---------------------------------------------------------------
-
-// p5 runs preload first and waits until every picture has arrived,
-// so we never try to draw a picture that is still loading.
 function preload() {
   cutouts = FILES.map(file => loadImage(file));
   cutouts.forEach((img, i) => img.fileName = URBAN[i]);   // so isUrban() knows them
-  oneOffs = ONE_OFFS.map(file => loadImage(file));
 }
 
 function setup() {
-  createCanvas(windowWidth * PAGE, windowHeight * PAGE);
-
-  // Place pictures by their middle, not their top-left corner.
-  // WHY: a piece then turns around its own centre, like paper under a finger.
-  imageMode(CENTER);
-
-  // Angles in degrees (8) instead of radians (0.14): easier to read.
-  angleMode(DEGREES);
-
-  // p5 runs draw() 60 times a second: the physics needs every tick.
-  // draw() only repaints the page when something moved (see "dirty").
-
+  // One screen, no scrolling. If the window changes size, the page follows.
+  createCanvas(windowWidth, windowHeight);
+  angleMode(DEGREES);   // 8 degrees is easier to read than 0.14 radians
   deal();
   connect();
   buildGallery();
-  window.scrollTo((width - windowWidth) / 2, (height - windowHeight) / 2);
 }
 
 
 // ---------------------------------------------------------------
-// 4. DEALING THE PIECES (the "cut and paste")
+// 4. THE CLUSTER (the city at the start)
+// Positions and sizes are shares of the page (0 to 1), not pixels.
+// WHY: every screen size shows the same picture, with no extra code.
 // ---------------------------------------------------------------
-
-// Makes a fresh collage. Positions and sizes are saved as shares of
-// the page (0 to 1), not pixels.
-// WHY: if the window changes size, the collage still fits, with no extra code.
 function deal() {
   pieces = [];
-
-  // Every urban PNG gets one copy of each size.
-  for (const img of cutouts) addRepeated(img);
-
-  // The urban pieces are solid: no see-through, no multiply.
-  // WHY: the city is opaque. It hides the ground until someone clears it.
-  for (const p of pieces) { p.alpha = 1; p.solo = true; }
-
+  for (const img of cutouts) {
+    for (const size of SIZES) {
+      pieces.push({ img, size, angle: random(-TILT, TILT), alpha: 1, solo: true });
+    }
+  }
   packCity();
-
-  // The one-of-a-kind pieces go in after, one copy each.
-  for (const img of oneOffs) addOneOff(img);
-
-  pieces.forEach((p, i) => p.id = i);
-
-  // Let the physics push the overlapping pieces apart before anyone sees them.
-  // WHY here: the page is sent to everyone already settled, so all browsers agree.
+  // Where each piece lives: on red, the city comes back here.
+  pieces.forEach((p, i) => { p.id = i; p.hx = p.x; p.hy = p.y; });
   resetWorld();
-  settle(300);
-  for (const p of pieces) { p.startX = p.x; p.startY = p.y; }
   dirty = true;
 }
 
-// Lays the pieces out like a city block grown from the middle of the page:
-// each new piece is set right next to one already placed, so some just
-// touch and some overlap a little, but none is buried under another.
-// We use each piece's rectangle (in shares of the page) to measure.
+// Lays the pieces out like a city grown from the middle of the page:
+// each new piece leans against one already placed, overlapping it a bit.
 function packCity() {
-  const boxOf = p => {
-    const w = p.size / PAGE;                                   // share of page width
-    const h = p.size * windowWidth * p.img.height / p.img.width / height;
-    return { w, h };
-  };
-  // Overlap of two pieces, as a share of the smaller one.
+  const boxOf = p => ({ w: p.size, h: p.size * width * p.img.height / p.img.width / height });
   const overlap = (a, b) => {
     const ox = Math.min(a.x + a.w / 2, b.x + b.w / 2) - Math.max(a.x - a.w / 2, b.x - b.w / 2);
     const oy = Math.min(a.y + a.h / 2, b.y + b.h / 2) - Math.max(a.y - a.h / 2, b.y - b.h / 2);
@@ -168,16 +125,14 @@ function packCity() {
   // Big pieces first: they make the frame, the small ones fill in around them.
   const order = shuffle(pieces.slice()).sort((a, b) => b.size - a.size);
   const placed = [];
-
   for (const p of order) {
     Object.assign(p, boxOf(p));
     if (!placed.length) { p.x = 0.5; p.y = 0.5; placed.push(p); continue; }
-
     let best = null;
     for (let tries = 0; tries < 300 && !best; tries++) {
-      const q = random(placed);                    // lean against this piece
-      const side = floor(random(4));               // 0 right, 1 left, 2 below, 3 above
-      const squeeze = random(-0.02, 0.15);         // < 0: a tiny gap, > 0: a small overlap
+      const q = random(placed);
+      const side = floor(random(4));            // 0 right, 1 left, 2 below, 3 above
+      const squeeze = random(0, 0.35);          // how much it overlaps its neighbour
       let x = q.x, y = q.y;
       if (side < 2) {
         x += (side === 0 ? 1 : -1) * (q.w + p.w) / 2 * (1 - squeeze);
@@ -187,89 +142,24 @@ function packCity() {
         x += random(-0.5, 0.5) * q.w;
       }
       const c = { x, y, w: p.w, h: p.h };
-      const inside = x - p.w / 2 > 0.01 && x + p.w / 2 < 0.99 &&
-                     y - p.h / 2 > 0.01 && y + p.h / 2 < 0.99;
-      if (inside && placed.every(r => overlap(c, r) < 0.15)) best = c;
+      const inside = x - p.w / 3 > 0 && x + p.w / 3 < 1 && y - p.h / 3 > 0 && y + p.h / 3 < 1;
+      if (inside && placed.every(r => overlap(c, r) < 0.4)) best = c;
     }
-    // No good spot found (very rare): drop it anywhere on the page.
-    p.x = best ? best.x : random(0.1, 0.9);
-    p.y = best ? best.y : random(0.1, 0.9);
+    // The page is full: drop it anywhere, over the others.
+    p.x = best ? best.x : random(0.08, 0.92);
+    p.y = best ? best.y : random(0.08, 0.92);
     placed.push(p);
   }
   for (const p of pieces) { delete p.w; delete p.h; }
 }
 
-// Pastes one PNG as repeated, multiplied pieces: one copy per size.
-// WHY its own function: deal() uses it for the landscapes, and the
-// "add PNG" button uses it for yours. One recipe, used twice.
-function addRepeated(img) {
-  for (const size of SIZES) {
-    // unshift = put at the START of the list (push would put it at the end).
-    // WHY: pieces are drawn in list order, so the start is the bottom of
-    // the pile. That keeps every new landscape UNDER the cat. For the
-    // multiplied pieces the order changes nothing, so this costs nothing.
-    pieces.unshift({
-      img: img,
-      x: random(0.15, 0.85),        // spread over the page, but not hanging off the edge
-      y: random(0.15, 0.85),
-      size: size,
-      angle: random(-TILT, TILT),
-      alpha: random(FAINTEST, 1),
-    });
-  }
-}
-
-// Pastes one PNG once, solid, on top.
-// push = put at the END of the list, so it is drawn last, on top of
-// the pile, like the final thing you glue down.
-// "solo: true" is the label that tells draw() not to multiply it.
-function addOneOff(img) {
-  pieces.push({
-    img: img,
-    x: random(0.15, 0.85),
-    y: random(0.15, 0.85),
-    size: ONE_OFF_SIZE,
-    angle: random(-TILT, TILT),
-    alpha: 1,                       // always solid
-    solo: true,
-  });
-}
-
 
 // ---------------------------------------------------------------
-// 4b. ADDING YOUR OWN PNGs (the two buttons in the corner)
+// 5. PICTURES: loading, shape, and what touches what
 // ---------------------------------------------------------------
 
-// Called by the buttons in index.html. "files" are the PNGs you picked,
-// "list" is cutouts or oneOffs, "add" is addRepeated or addOneOff.
-// WHY the list too: deal() (Space) rebuilds the page from those two
-// lists. Putting your PNG in the list means it survives a new collage.
-function addPngs(files, list, add) {
-  for (const file of files) {
-    // The browser gives the picked file a temporary web address, so
-    // p5 can load it exactly like a file from the cutouts folder.
-    // The PNG never leaves your computer.
-    loadImage(URL.createObjectURL(file), img => {
-      img.fileName = file.name;   // so isUrban() can tell what it is
-      list.push(img);
-      add(img);      // paste it on the current page, without reshuffling the rest
-      dirty = true;
-    });
-  }
-}
-
-
-// ---------------------------------------------------------------
-// 4c. THE GALLERY (every PNG in the cutouts folder)
-// ---------------------------------------------------------------
-
-// How wide a gallery piece is when pasted, as a share of the page width.
-const GALLERY_SIZE = 0.25;
-
-// Pictures already loaded, by file name, so each PNG is loaded only once
-// even if you paste it ten times.
+// Pictures already loaded, by file name, so each PNG is loaded only once.
 const galleryImgs = {};
-
 function galleryImg(src, whenLoaded) {
   if (!galleryImgs[src]) {
     galleryImgs[src] = loadImage(src, img => {
@@ -284,52 +174,33 @@ function galleryImg(src, whenLoaded) {
   return img;
 }
 
-// Is this piece urban? We look at its file name.
+// Has this picture arrived? (A picture still loading has a "waiting" list.)
+const ready = img => !img.waiting;
+
 function fileOf(src) { return decodeURIComponent(src.split('/').pop()); }
-function isUrban(p) {
-  const name = p.src ? fileOf(p.src) : p.img.fileName;
-  return URBAN.includes(name);
-}
+function isUrban(p) { return URBAN.includes(p.src ? fileOf(p.src) : p.img.fileName); }
+const isPlant = p => !isUrban(p);
+const ratioOf = p => ready(p.img) ? p.img.height / p.img.width : 1;
 
-// The bar at the top: how much of the page is urban (orange, left)
-// and how much is bio (green, right). Each piece counts for its area
-// on the page, so a big sign weighs more than a small one.
-function updateBar() {
-  let urban = 0, bio = 0, signs = 0;
-  for (const p of pieces) {
-    const ratio = p.img.width ? p.img.height / p.img.width : 1;   // picture may still be loading
-    const area = p.size * p.size * ratio;
-    if (isUrban(p)) { urban += area; signs++; } else bio += area;
+// A small copy of each picture, made once.
+// WHY: some PNGs are 15 MB. Drawing them full size 60 times a second
+// while the city moves would be far too slow.
+function smallOf(img) {
+  if (!ready(img)) return null;
+  if (!img.small) {
+    const s = Math.min(1, 1000 / img.width);
+    img.small = document.createElement('canvas');
+    img.small.width = Math.round(img.width * s);
+    img.small.height = Math.round(img.height * s);
+    img.small.getContext('2d').drawImage(img.canvas, 0, 0, img.small.width, img.small.height);
   }
-  const u = urban + bio ? Math.round(100 * urban / (urban + bio)) : 0;
-  document.getElementById('urbanPart').style.width = u + '%';
-  document.getElementById('urbanPct').textContent = 'urban ' + u + '%';
-  document.getElementById('bioPct').textContent = 'bio ' + (100 - u) + '%';
-  document.getElementById('signsLeft').textContent =
-    'signs left: ' + Math.max(0, MAX_URBAN - signs) + ' / ' + MAX_URBAN;
-  return signs;
+  return img.small;
 }
-
-// No more signs allowed: the counter blinks instead of pasting.
-function refuseSign() {
-  const el = document.getElementById('signsLeft');
-  el.classList.remove('refused');
-  void el.offsetWidth;            // restart the blink animation
-  el.classList.add('refused');
-}
-
-
-
-// ---------------------------------------------------------------
-// 4c-bis. THE SHAPE OF A PICTURE
-// ---------------------------------------------------------------
 
 // A tiny 48 x 48 map of where a picture is solid (true) or see-through.
-// WHY so small: the PNGs are huge; 48 x 48 is enough to know if two
-// shapes touch, and it is made only once per picture.
 const MASK = 48;
 function maskOf(img) {
-  if (!img.width) return null;              // still loading: we cannot tell yet
+  if (!ready(img)) return null;
   if (img.solidMap) return img.solidMap;
   const c = document.createElement('canvas');
   c.width = c.height = MASK;
@@ -341,167 +212,7 @@ function maskOf(img) {
   return img.solidMap;
 }
 
-// Ask the server which PNGs are in the folder and show one thumbnail each.
-// loading="lazy": some PNGs are 15 MB, so only the ones you scroll to are fetched.
-function buildGallery() {
-  const grid = document.querySelector('#gallery .grid');
-  fetch('/api/cutouts').then(r => r.json()).then(files => {
-    for (const file of files) {
-      const src = 'cutouts/' + encodeURIComponent(file);
-      const thumb = document.createElement('img');
-      thumb.src = src;
-      thumb.title = file;
-      thumb.loading = 'lazy';
-      if (URBAN.includes(file)) thumb.classList.add('urban');      // orange frame in the gallery
-      thumb.draggable = true;
-      thumb.onclick = () => pasteFromGallery(src, 0.5, 0.5);         // click: paste in the middle
-      thumb.ondragstart = e => e.dataTransfer.setData('text/plain', src);
-      grid.appendChild(thumb);
-    }
-  });
-
-  // Dropping a thumbnail on the page pastes it right where you let go.
-  const cnv = document.querySelector('canvas');
-  cnv.addEventListener('dragover', e => e.preventDefault());
-  cnv.addEventListener('drop', e => {
-    e.preventDefault();
-    const src = e.dataTransfer.getData('text/plain');
-    if (src.startsWith('cutouts/')) pasteFromGallery(src, e.offsetX / width, e.offsetY / height);
-  });
-}
-
-// Paste one gallery PNG at (x, y), shares of the page. Then it is a piece
-// like any other: drag it around, or drop it in the bin.
-// WHY "src" is kept on the piece: other people's browsers need the file
-// name to load the same picture when the piece is shared with them.
-function pasteFromGallery(src, x, y) {
-  // 1, 2, 3, soleil: nothing new while the light is red.
-  if (light === 'red') return notice('Red light: wait for green to add a piece.');
-  // An urban piece only fits if the page has not used all its signs.
-  if (URBAN.includes(fileOf(src)) && updateBar() >= MAX_URBAN) return refuseSign();
-  galleryImg(src, () => pasteLoaded(src, x, y));
-}
-
-function pasteLoaded(src, x, y) {
-  const multiply = document.getElementById('galleryMultiply').checked;
-  const p = {
-    id: 'g' + Date.now() + Math.floor(Math.random() * 1e6),   // unique across everyone's browsers
-    src: src,
-    img: galleryImg(src),
-    x: x,
-    y: y,
-    size: GALLERY_SIZE,
-    angle: random(-TILT, TILT),
-    alpha: 1,
-    solo: !multiply,
-  };
-  // No more "clear the spot first": the new piece lands, and the physics
-  // pushes whatever was there out of the way (see 4e).
-  if (p.solo) pieces.push(p); else pieces.unshift(p);
-  socket.emit('add', pieceData(p));
-  pushUntil = Date.now() + PUSH_TIME;   // tell the others where the pushed pieces end up
-  dirty = true;
-}
-
-// The part of a piece that can travel to other browsers (not the picture itself).
-function pieceData(p) {
-  return { id: p.id, src: p.src, x: p.x, y: p.y, size: p.size,
-           angle: p.angle, alpha: p.alpha, solo: p.solo };
-}
-
-// Rebuild a gallery piece that someone else pasted.
-function pieceFromData(d) {
-  return Object.assign({ img: galleryImg(d.src) }, d);
-}
-
-// A short message in the middle of the window, that fades away.
-function notice(text) {
-  const el = document.getElementById('notice');
-  el.textContent = text;
-  el.classList.remove('show');
-  void el.offsetWidth;            // restart the fade
-  el.classList.add('show');
-}
-
-
-// ---------------------------------------------------------------
-// 4d. THE TRAFFIC LIGHT (1, 2, 3, soleil)
-// The server runs one light for everyone: green for 20 s, red for 10 s.
-//   - Green: move, add, bin. The last 3 seconds blink orange.
-//   - Red: freeze. Nothing can be added or grabbed. If you were still
-//     holding a piece when it turned red and you move it, you are
-//     caught: the piece goes back to where it was when the light went green.
-// WHY: a time limit turns "arranging" into a little game. You have to
-// plan your move, and race the light with the others.
-// ---------------------------------------------------------------
-let light = 'green';     // 'green' or 'red'
-let lightEnds = 0;       // when the light changes, in this computer's clock
-
-// How far (pixels) you may wobble while holding a piece on red.
-const FREEZE_TOLERANCE = 8;
-
-function setLight(phase, ms) {
-  // A new round: every piece's position now is its "start line".
-  if (phase === 'green') for (const p of pieces) { p.startX = p.x; p.startY = p.y; }
-  // Turning red while you hold a piece: remember where your hand is.
-  if (phase === 'red' && held) held.frozenAt = { x: mouseX, y: mouseY };
-  if (phase === 'red' && light !== 'red') beep([196], 0.4, 'triangle', 0.08);
-  light = phase;
-  lightEnds = Date.now() + ms;
-  showLight();
-}
-
-function showLight() {
-  const left = Math.max(0, Math.ceil((lightEnds - Date.now()) / 1000));
-  const soon = light === 'green' && left <= 3;
-  const el = document.getElementById('light');
-  el.className = soon ? 'orange' : light;
-  document.getElementById('lightText').textContent =
-    light === 'green' ? 'GO ' + left + 's' : '1, 2, 3, soleil! ' + left + 's';
-  document.body.classList.toggle('red', light === 'red');
-}
-setInterval(showLight, 200);
-
-// Caught moving on red: back to the start line.
-function caught(p) {
-  p.x = p.startX ?? p.x;
-  p.y = p.startY ?? p.y;
-  letGo(p);
-  if (p.body) placeBody(p);
-  socket.emit('move', { id: p.id, x: p.x, y: p.y });
-  held = null;
-  honk();
-  notice('Caught moving on red! Back to the start.');
-  dirty = true;
-}
-
-
-// ---------------------------------------------------------------
-// 4e. PHYSICS (matter.js): PIECES PUSH, THEY DO NOT PILE UP
-// Every piece is a body in a world without gravity, seen from above.
-// Pieces cannot sit on top of each other: drag one into another and
-// it pushes it away. Bio pieces are heavier than urban ones, so nature
-// shoves the city aside, and the city barely moves nature.
-// WHY: instead of forbidding ("clear this first"), the page resists.
-// It is a constraint you can play with, not a wall.
-// ---------------------------------------------------------------
-const { Engine, Bodies, Body, Composite, Query } = Matter;
-const engine = Engine.create();
-engine.gravity.y = 0;        // seen from above: nothing falls
-
-// How much heavier a bio piece is than an urban one.
-const BIO_WEIGHT = 4;
-// How fast a pushed piece slows down (0 = slides forever, 1 = stops at once).
-const SLIDE = 0.15;
-// How long after your push your browser keeps telling the others where pieces went (ms).
-const PUSH_TIME = 1500;
-
-let pushUntil = 0;   // until when MY browser is the one reporting positions
-let dirty = true;    // something changed: draw the page again
-
 // The solid part of a picture (its empty PNG corners cut off), as shares of it.
-// WHY: the body should be as big as what you see, not as the whole PNG,
-// or pieces would push each other before they visibly touch.
 function solidBox(img) {
   if (img.solidBox) return img.solidBox;
   const m = maskOf(img);
@@ -517,45 +228,92 @@ function solidBox(img) {
   return img.solidBox = { u0: u0 / MASK, u1: (u1 + 1) / MASK, v0: v0 / MASK, v1: (v1 + 1) / MASK };
 }
 
-// Give piece p a body. The body's centre is the centre of the solid part,
-// which can be off the picture's centre: (p.ox, p.oy) is that gap, in pixels.
+// Is the page point (px, py), in pixels, on a solid part of piece p?
+function covers(p, px, py) {
+  const w = p.size * width, h = w * ratioOf(p);
+  // Undo the piece's move and turn, to land in the picture's own coordinates.
+  const dx = px - p.x * width, dy = py - p.y * height;
+  const a = -p.angle * Math.PI / 180;
+  const u = (dx * Math.cos(a) - dy * Math.sin(a)) / w + 0.5;
+  const v = (dx * Math.sin(a) + dy * Math.cos(a)) / h + 0.5;
+  if (u < 0 || u >= 1 || v < 0 || v >= 1) return false;
+  const m = maskOf(p.img);
+  return m ? m[Math.floor(v * MASK) * MASK + Math.floor(u * MASK)] : true;
+}
+
+// Half the diagonal of a piece, in pixels: a circle that holds it at any tilt.
+const radiusOf = p => Math.hypot(p.size * width, p.size * width * ratioOf(p)) / 2;
+
+// Does piece a touch any of the others? We test a grid of points over a,
+// and look for one that is solid in a AND in another piece.
+function hitsAny(a, others, steps) {
+  const r = radiusOf(a), ax = a.x * width, ay = a.y * height;
+  const near = others.filter(o => o !== a &&
+    Math.hypot(o.x * width - ax, o.y * height - ay) < r + radiusOf(o));
+  if (!near.length) return false;
+  for (let i = 0; i <= steps; i++) {
+    for (let j = 0; j <= steps; j++) {
+      const px = ax - r + 2 * r * i / steps, py = ay - r + 2 * r * j / steps;
+      if (covers(a, px, py) && near.some(o => covers(o, px, py))) return true;
+    }
+  }
+  return false;
+}
+
+
+// ---------------------------------------------------------------
+// 6. PHYSICS (matter.js): THE HELD PIECE IS A BULLDOZER
+// Only the urban pieces have a body. They do not bump into each
+// other (the city stays piled up, over and under), but the piece in
+// your hand pushes every urban piece it meets.
+// ---------------------------------------------------------------
+const { Engine, Bodies, Body, Composite, Query } = Matter;
+const engine = Engine.create();
+engine.gravity.y = 0;        // seen from above: nothing falls
+
+// Who bumps into whom. Each body has a category and a list ("mask")
+// of the categories it bumps into.
+const CITY = 2, HAND = 4;
+const CITY_FILTER = { category: CITY, mask: HAND, group: 0 };
+const HAND_FILTER = { category: HAND, mask: CITY, group: 0 };
+
+// How fast a pushed piece slows down (0 = slides forever, 1 = stops at once).
+const SLIDE = 0.15;
+// How long after your push your browser tells the others where pieces went (ms).
+const PUSH_TIME = 1500;
+let pushUntil = 0;
+
+// Give piece p a body, the size of its solid part. The body's centre can be
+// off the picture's centre: (p.ox, p.oy) is that gap, in pixels.
 function makeBody(p) {
-  const w = p.size * windowWidth, h = w * p.img.height / p.img.width;
+  const w = p.size * width, h = w * ratioOf(p);
   const b = solidBox(p.img);
-  const lx = ((b.u0 + b.u1) / 2 - 0.5) * w;
-  const ly = ((b.v0 + b.v1) / 2 - 0.5) * h;
+  const lx = ((b.u0 + b.u1) / 2 - 0.5) * w, ly = ((b.v0 + b.v1) / 2 - 0.5) * h;
   const a = p.angle * Math.PI / 180;
   p.ox = lx * Math.cos(a) - ly * Math.sin(a);
   p.oy = lx * Math.sin(a) + ly * Math.cos(a);
   p.body = Bodies.rectangle(p.x * width + p.ox, p.y * height + p.oy,
     Math.max(4, (b.u1 - b.u0) * w), Math.max(4, (b.v1 - b.v0) * h),
     { angle: a, frictionAir: SLIDE, friction: 0, restitution: 0,
-      density: isUrban(p) ? 0.001 : 0.001 * BIO_WEIGHT });
+      collisionFilter: { ...CITY_FILTER } });
   Body.setInertia(p.body, Infinity);   // pushed pieces slide, they never spin
   p.body.piece = p;
   Composite.add(engine.world, p.body);
 }
 
-// Empty the world and put the four walls of the page back.
-// WHY walls: a pushed piece stops at the edge instead of leaving the page.
+// Empty the world.
+// No walls: a piece can be dragged or pushed right off the screen.
+// It is not lost: on red, the city comes back home, from wherever it is.
 function resetWorld() {
   Composite.clear(engine.world, false);
-  const T = 400;
-  Composite.add(engine.world, [
-    Bodies.rectangle(width / 2, -T / 2, width + 2 * T, T, { isStatic: true }),
-    Bodies.rectangle(width / 2, height + T / 2, width + 2 * T, T, { isStatic: true }),
-    Bodies.rectangle(-T / 2, height / 2, T, height + 2 * T, { isStatic: true }),
-    Bodies.rectangle(width + T / 2, height / 2, T, height + 2 * T, { isStatic: true }),
-  ]);
   for (const p of pieces) p.body = null;
 }
 
-// Every piece whose picture has arrived gets a body.
 function addBodies() {
-  for (const p of pieces) if (!p.body && p.img.width) makeBody(p);
+  for (const p of pieces) if (!p.body && isUrban(p) && ready(p.img)) makeBody(p);
 }
 
-// Move a body to where its piece says it is (someone else moved it).
+// Put a body where its piece says it is.
 function placeBody(p) {
   Body.setPosition(p.body, { x: p.x * width + p.ox, y: p.y * height + p.oy });
   Body.setVelocity(p.body, { x: 0, y: 0 });
@@ -567,20 +325,19 @@ function removePiece(p) {
   if (p.body) Composite.remove(engine.world, p.body);
 }
 
-// The held piece is "static" while you drag it: it pushes, it is never pushed.
-function letGo(p) {
-  if (p.body && p.body.isStatic) {
-    Body.setStatic(p.body, false);
-    Body.setInertia(p.body, Infinity);
-    Body.setVelocity(p.body, { x: 0, y: 0 });
-  }
+// Pick up: the piece becomes a bulldozer (static: it pushes, it is never pushed).
+function grab(p) {
+  if (!p.body) return;
+  Body.setStatic(p.body, true);
+  p.body.collisionFilter = { ...HAND_FILTER };
 }
-
-// Let the pieces settle without drawing (used after dealing a new page).
-function settle(steps) {
-  addBodies();
-  for (let i = 0; i < steps; i++) Engine.update(engine, 1000 / 60);
-  readBodies();
+// Let go: back to an ordinary piece of city.
+function letGo(p) {
+  if (!p.body || !p.body.isStatic) return;
+  Body.setStatic(p.body, false);
+  Body.setInertia(p.body, Infinity);
+  Body.setVelocity(p.body, { x: 0, y: 0 });
+  p.body.collisionFilter = { ...CITY_FILTER };
 }
 
 // Copy the bodies' positions back into the pieces. Returns the pieces that moved.
@@ -588,8 +345,7 @@ function readBodies() {
   const moved = [];
   for (const p of pieces) {
     if (!p.body) continue;
-    const x = (p.body.position.x - p.ox) / width;
-    const y = (p.body.position.y - p.oy) / height;
+    const x = (p.body.position.x - p.ox) / width, y = (p.body.position.y - p.oy) / height;
     if (Math.abs(x - p.x) * width > 0.05 || Math.abs(y - p.y) * height > 0.05) {
       p.x = x; p.y = y; moved.push(p);
     }
@@ -597,32 +353,186 @@ function readBodies() {
   return moved;
 }
 
-// One tick of the world, 60 times a second.
-let lastVroom = 0;
-function stepWorld() {
-  addBodies();
-  if (held && held.body && held.target) Body.setPosition(held.body, held.target);
-  Engine.update(engine, 1000 / 60);
-  const moved = readBodies();
-  if (!moved.length) return;
-  dirty = true;
-  // Only the browser that pushed tells the others, so they do not argue.
-  if (Date.now() < pushUntil) {
-    socket.emit('moves', moved.map(p => ({ id: p.id, x: p.x, y: p.y })));
-    // A piece of city shoved hard: the engine complains.
-    const shoved = moved.some(p => p !== held && isUrban(p) && p.body.speed > 2);
-    if (shoved && Date.now() - lastVroom > 700) { lastVroom = Date.now(); vroom(); }
+// Every piece gets its own numbers from its id, the same in every browser.
+const hashOf = s => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
+
+// Where the float takes a piece at time t: an offset from its place,
+// as shares of the page. Two slow waves, one across and one up-down,
+// at different speeds, so the piece wanders in loops, never in a straight line.
+function floatOf(p, t) {
+  const h = hashOf(p.id);
+  const r1 = (h % 997) / 997, r2 = ((h >>> 10) % 997) / 997, r3 = ((h >>> 20) % 997) / 997;
+  const T1 = FLOAT_FAST + (FLOAT_SLOW - FLOAT_FAST) * r1;
+  const T2 = FLOAT_FAST + (FLOAT_SLOW - FLOAT_FAST) * r2;
+  return {
+    x: FLOAT * Math.sin(2 * Math.PI * (t / T1 + r3)),
+    y: FLOAT * width / height * Math.sin(2 * Math.PI * (t / T2 + r1)),
+  };
+}
+
+// The clock everyone shares (the server's), so all browsers float alike.
+let clockOffset = 0;
+const sharedNow = () => Date.now() + clockOffset;
+
+// Moves the city, every frame.
+// GREEN: every piece drifts a little more along its float. Only the
+//   drift is added, so a piece you pushed keeps drifting from where it landed.
+// RED: the magnet. Every piece glides from where it was when the light
+//   turned red to its floating place: it sets off gently, glides, and
+//   eases in. Once there it keeps floating, it never freezes.
+// WHY a fixed path (and not forces): every browser computes the same
+// path from the same start, so everyone sees the same city come back.
+let lastFloat = 0;
+function moveCity() {
+  const t = sharedNow(), t0 = lastFloat || t;
+  lastFloat = t;
+  if (light === 'red') {
+    const u = Math.min(1, (Date.now() - redStart) / Math.max(1, redHome - redStart));
+    const e = (1 - Math.cos(Math.PI * u)) / 2;   // slow start, glide, soft landing
+    for (const p of pieces) {
+      if (!p.body || p.hx === undefined || !p.from || p === held) continue;
+      const f = floatOf(p, t);
+      Body.setPosition(p.body, {
+        x: (p.from.x + (p.hx + f.x - p.from.x) * e) * width + p.ox,
+        y: (p.from.y + (p.hy + f.y - p.from.y) * e) * height + p.oy,
+      });
+      Body.setVelocity(p.body, { x: 0, y: 0 });
+    }
+  } else {
+    for (const p of pieces) {
+      if (!p.body || p.body.isStatic) continue;
+      const a = floatOf(p, t), b = floatOf(p, t0);
+      Body.translate(p.body, { x: (a.x - b.x) * width, y: (a.y - b.y) * height });
+    }
   }
 }
 
 
 // ---------------------------------------------------------------
-// 4f. SOUNDS (made by the browser, no files)
-// A honk when you are caught, an engine when the city is pushed.
+// 7. PLANTS: nature grows in the white space, and pops on contact
+// One browser, the "gardener" chosen by the server, decides where plants
+// grow and which ones get crushed, and tells everyone else.
+// WHY one: if every browser grew its own plants, each person would
+// see a different garden.
+// ---------------------------------------------------------------
+let lastSpawn = 0, lastCrush = 0;
+
+function growPlants() {
+  if (!iAmGardener || Date.now() - lastSpawn < SPAWN_EVERY) return;
+  lastSpawn = Date.now();
+  const srcs = natureSrcs.filter(s => ready(galleryImgs[s]));
+  if (!srcs.length || pieces.filter(isPlant).length >= MAX_PLANTS) return;
+  const others = pieces.filter(p => !p.dying && ready(p.img));
+  // A few random tries to find a white spot big enough.
+  // A plant that does not fit tries again smaller, down to PLANT_MIN.
+  // WHY: the gaps between pieces of city are often narrow; a small plant
+  // can still squeeze in where a big one cannot.
+  for (let tries = 0; tries < 40; tries++) {
+    const src = random(srcs);
+    const p = {
+      id: 'n' + Date.now() + Math.floor(Math.random() * 1e6),
+      src, img: galleryImgs[src],
+      x: random(0.04, 0.96), y: random(0.06, 0.96),
+      size: random(PLANT_MIN, PLANT_MAX), angle: random(-TILT, TILT),
+      alpha: 1, solo: true,
+    };
+    while (hitsAny(p, others, 10) && p.size > PLANT_MIN) p.size *= 0.75;
+    if (p.size < PLANT_MIN || hitsAny(p, others, 10)) continue;
+    p.born = Date.now();
+    pieces.push(p);
+    socket.emit('add', pieceData(p));
+    dirty = true;
+    return;
+  }
+}
+
+function crushPlants() {
+  if (!iAmGardener || Date.now() - lastCrush < 100) return;
+  lastCrush = Date.now();
+  const city = pieces.filter(p => isUrban(p) && ready(p.img));
+  for (const p of pieces) {
+    if (!isPlant(p) || p.dying || !ready(p.img)) continue;
+    if (hitsAny(p, city, 8)) { killPlant(p); socket.emit('remove', p.id); }
+  }
+}
+
+function killPlant(p) { p.dying = p.dying || Date.now(); dirty = true; }
+
+// How big a piece is drawn right now: plants pop in and pop out.
+const GROW_TIME = 500, POP_TIME = 350;
+function scaleOf(p, now) {
+  if (p.dying) {
+    const t = Math.min(1, (now - p.dying) / POP_TIME);
+    return Math.max(0, 1 + 0.35 * Math.sin(Math.PI * t) - t);   // swells a little, then vanishes
+  }
+  if (p.born) {
+    const t = Math.min(1, (now - p.born) / GROW_TIME);
+    const c = 1.70158;                                          // "ease out back": overshoots, then settles
+    return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2);
+  }
+  return 1;
+}
+
+
+// ---------------------------------------------------------------
+// 8. THE TRAFFIC LIGHT
+// The server runs one light for everyone: green 5 s, red 20 s.
+// ---------------------------------------------------------------
+let light = 'green';
+let lightEnds = 0;         // when the light changes, in this computer's clock
+let redStart = 0, redHome = 0;   // the magnet's start, and when the city must be home
+
+function setLight(phase, ms, round) {
+  const turning = phase !== light;
+  light = phase;
+  lightEnds = Date.now() + ms;
+  if (phase === 'red') {
+    if (held) { letGo(held); held = null; honk(); }
+    redHome = lightEnds - ARRIVE_EARLY;
+    if (turning) {
+      redStart = Date.now();
+      for (const p of pieces) p.from = { x: p.x, y: p.y };
+      shufflePile(round);
+      notice('Red light: the city comes back.');
+      beep([196], 0.4, 'triangle', 0.08);
+    } else {
+      // Arrived in the middle of a red light: the city is already on its way.
+      redStart = Date.now() - 1;
+      for (const p of pieces) p.from = { x: p.x, y: p.y };
+    }
+  } else {
+    // Green: the city is home, and keeps floating (see moveCity).
+    dirty = true;
+  }
+  showLight();
+}
+
+// When the city comes back, it lands in a new order: over and under.
+// Every browser gets the same "round" number from the server, so they all
+// shuffle the same way. Plants always stay on top.
+function shufflePile(round) {
+  const hash = hashOf;
+  pieces.sort((a, b) => (isPlant(a) - isPlant(b)) || (hash(a.id + '/' + round) - hash(b.id + '/' + round)));
+}
+
+function showLight() {
+  const left = Math.max(0, Math.ceil((lightEnds - Date.now()) / 1000));
+  const el = document.getElementById('light');
+  el.className = light === 'green' && left <= 2 ? 'orange' : light;
+  document.getElementById('lightText').textContent =
+    light === 'green' ? 'GO ' + left + 's' : 'STOP ' + left + 's';
+  document.body.classList.toggle('red', light === 'red');
+}
+setInterval(showLight, 200);
+
+
+// ---------------------------------------------------------------
+// 9. SOUNDS (made by the browser, no files)
 // ---------------------------------------------------------------
 let audio = null;
 function beep(freqs, dur, type, vol) {
   try { audio = audio || new AudioContext(); } catch (e) { return; }
+  if (audio.state !== 'running') return;   // the browser allows sound only after a click
   const t = audio.currentTime;
   for (const f of freqs) {
     const o = audio.createOscillator(), g = audio.createGain();
@@ -637,7 +547,7 @@ function beep(freqs, dur, type, vol) {
 }
 const honk = () => beep([370, 440], 0.35, 'square', 0.05);
 function vroom() {
-  try { audio = audio || new AudioContext(); } catch (e) { return; }
+  if (!audio || audio.state !== 'running') return;
   const t = audio.currentTime;
   const o = audio.createOscillator(), g = audio.createGain();
   o.type = 'sawtooth';
@@ -653,95 +563,192 @@ function vroom() {
 
 
 // ---------------------------------------------------------------
-// 5. DRAWING
+// 10. EVERY FRAME (60 times a second)
 // ---------------------------------------------------------------
+let lastVroom = 0;
+function stepWorld() {
+  addBodies();
+  if (held && held.body && held.target) Body.setPosition(held.body, held.target);
+  moveCity();
+  Engine.update(engine, 1000 / 60);
+  const moved = readBodies();
+  if (moved.length) dirty = true;
+
+  // Only the browser that pushed tells the others, so they do not argue.
+  if (moved.length && light === 'green' && Date.now() < pushUntil) {
+    socket.emit('moves', moved.map(p => ({ id: p.id, x: p.x, y: p.y })));
+    const shoved = moved.some(p => p !== held && p.body.speed > 2);
+    if (shoved && Date.now() - lastVroom > 700) { lastVroom = Date.now(); vroom(); }
+  }
+
+  growPlants();
+  crushPlants();
+
+  // Plants still popping in or out: keep drawing. Popped plants leave the page.
+  const now = Date.now();
+  pieces = pieces.filter(p => !(p.dying && now - p.dying > POP_TIME));
+  if (pieces.some(p => p.dying || (p.born && now - p.born < GROW_TIME))) dirty = true;
+}
+
 function draw() {
   stepWorld();
   // Nothing moved: keep the picture already on the canvas.
-  // WHY: the PNGs are huge; drawing them 60 times a second for nothing is wasted work.
   if (!dirty) return;
   dirty = false;
 
-  // Start from a clean white page. The page has to be painted the
-  // normal way (BLEND), otherwise white would multiply with the old
-  // drawing and nothing would be erased.
   blendMode(BLEND);
   background(255);
-
-  // Multiplied pieces darken what is under them, like ink on ink.
-  // A "solo" piece is pasted the normal way (BLEND) and covers what is under it.
+  const now = Date.now();
   for (const p of pieces) {
+    const pic = smallOf(p.img);
+    const s = scaleOf(p, now);
+    if (!pic || s <= 0) continue;
+    // A "solo" piece is pasted normally and covers what is under it;
+    // the others multiply, like ink on ink.
     blendMode(p.solo ? BLEND : MULTIPLY);
-
-    push();                           // remember the page as it is...
-    translate(p.x * width, p.y * height);   // ...move to where the piece goes
-    rotate(p.angle);                        // ...turn the page a little
-
-    // How faint this piece is. We ask the canvas directly instead of
-    // using p5's tint(), because tint() is slow with big photos.
+    push();
+    translate(p.x * width, p.y * height);
+    rotate(p.angle);
+    scale(s);
     drawingContext.globalAlpha = p.alpha;
-
-    const w = p.size * windowWidth;
-    image(p.img, 0, 0, w, w * p.img.height / p.img.width);
-
-    pop();                               // put the page back straight for the next piece
+    const w = p.size * width, h = w * ratioOf(p);
+    drawingContext.drawImage(pic, -w / 2, -h / 2, w, h);
+    pop();
   }
-
-  updateBar();   // every change to the page passes through here, so the bar is always right
+  updateBar();
 }
 
 
 // ---------------------------------------------------------------
-// 6. MOVING PIECES BY HAND
+// 11. THE BAR AT THE TOP: how much of the page is urban, how much nature
+// Each piece counts for its area, so a big sign weighs more than a small one.
 // ---------------------------------------------------------------
+function updateBar() {
+  let urban = 0, bio = 0, signs = 0;
+  for (const p of pieces) {
+    const area = p.size * p.size * ratioOf(p);
+    if (isUrban(p)) { urban += area; signs++; } else bio += area;
+  }
+  const u = urban + bio ? Math.round(100 * urban / (urban + bio)) : 0;
+  document.getElementById('urbanPart').style.width = u + '%';
+  document.getElementById('urbanPct').textContent = 'urban ' + u + '%';
+  document.getElementById('bioPct').textContent = 'bio ' + (100 - u) + '%';
+  return signs;
+}
 
-// Pick up the piece under the mouse (or, if none, the one whose middle is closest).
+// A short message in the middle of the window, that fades away.
+function notice(text) {
+  const el = document.getElementById('notice');
+  el.textContent = text;
+  el.classList.remove('show');
+  void el.offsetWidth;            // restart the fade
+  el.classList.add('show');
+}
+
+
+// ---------------------------------------------------------------
+// 12. THE GALLERY (every PNG in the cutouts folder)
+// ---------------------------------------------------------------
+function buildGallery() {
+  const grid = document.querySelector('#gallery .grid');
+  fetch('/api/cutouts').then(r => r.json()).then(files => {
+    for (const file of files) {
+      const src = 'cutouts/' + encodeURIComponent(file);
+      if (!URBAN.includes(file)) natureSrcs.push(src);
+      const thumb = document.createElement('img');
+      thumb.src = src;
+      thumb.title = file;
+      thumb.loading = 'lazy';
+      if (URBAN.includes(file)) thumb.classList.add('urban');      // orange frame in the gallery
+      thumb.draggable = true;
+      thumb.onclick = () => pasteFromGallery(src, 0.5, 0.5);
+      thumb.ondragstart = e => e.dataTransfer.setData('text/plain', src);
+      grid.appendChild(thumb);
+    }
+    // The gardener needs the nature pictures ready to grow plants from them.
+    if (iAmGardener) natureSrcs.forEach(s => galleryImg(s));
+  });
+
+  // Dropping a thumbnail on the page pastes it right where you let go.
+  const cnv = document.querySelector('canvas');
+  cnv.addEventListener('dragover', e => e.preventDefault());
+  cnv.addEventListener('drop', e => {
+    e.preventDefault();
+    const src = e.dataTransfer.getData('text/plain');
+    if (src.startsWith('cutouts/')) pasteFromGallery(src, e.offsetX / width, e.offsetY / height);
+  });
+}
+
+function pasteFromGallery(src, x, y) {
+  if (light === 'red') return notice('Red light: wait for green.');
+  if (URBAN.includes(fileOf(src)) && pieces.filter(isUrban).length >= cutouts.length * SIZES.length + MAX_URBAN)
+    return notice('The city is full: no more signs.');
+  galleryImg(src, () => pasteLoaded(src, x, y));
+}
+
+function pasteLoaded(src, x, y) {
+  const p = {
+    id: 'g' + Date.now() + Math.floor(Math.random() * 1e6),   // unique across everyone's browsers
+    src, img: galleryImg(src), x, y, hx: x, hy: y,
+    size: GALLERY_SIZE, angle: random(-TILT, TILT), alpha: 1,
+    solo: !document.getElementById('galleryMultiply').checked,
+  };
+  if (isPlant(p)) p.born = Date.now();   // a plant you paste pops in too
+  pieces.push(p);
+  socket.emit('add', pieceData(p));
+  pushUntil = Date.now() + PUSH_TIME;
+  dirty = true;
+}
+
+// The part of a piece that can travel to other browsers (not the picture itself).
+function pieceData(p) {
+  return { id: p.id, src: p.src, x: p.x, y: p.y, hx: p.hx, hy: p.hy, size: p.size,
+           angle: p.angle, alpha: p.alpha, solo: p.solo };
+}
+function pieceFromData(d) {
+  return Object.assign({ img: galleryImg(d.src) }, d);
+}
+
+
+// ---------------------------------------------------------------
+// 13. HANDS: grab a piece of city and push
+// ---------------------------------------------------------------
 function mousePressed(event) {
-  if (event.target.tagName !== 'CANVAS' || !pieces.length) return;
-  if (light === 'red') return notice('1, 2, 3, soleil! Freeze until the light is green.');
+  try { audio = audio || new AudioContext(); audio.resume(); } catch (e) {}   // sound needs a click first
+  if (event.target.tagName !== 'CANVAS') return;
+  if (light === 'red') return notice('Red light: hands off!');
 
-  const hit = Query.point(pieces.filter(p => p.body).map(p => p.body), { x: mouseX, y: mouseY });
+  // Only the city can be grabbed: plants are not tools.
+  const city = pieces.filter(p => p.body);
+  if (!city.length) return;
+  const hit = Query.point(city.map(p => p.body), { x: mouseX, y: mouseY });
   if (hit.length) held = hit[hit.length - 1].piece;
   else {
-    held = pieces[0];
-    for (const p of pieces) {
+    held = city[0];
+    for (const p of city) {
       if (dist(mouseX, mouseY, p.x * width, p.y * height) <
           dist(mouseX, mouseY, held.x * width, held.y * height)) held = p;
     }
   }
-
-  // Remember where on the piece we grabbed it, so it does not jump
-  // to the mouse but stays under the finger.
+  // Remember where on the piece we grabbed it, so it stays under the finger.
   held.grabX = held.x - mouseX / width;
   held.grabY = held.y - mouseY / height;
   held.target = null;
-  held.frozenAt = null;
-  if (held.body) Body.setStatic(held.body, true);
+  grab(held);
 }
 
 function mouseDragged() {
   if (!held) return;
-  // Red light: any real movement and you are caught.
-  if (light === 'red') {
-    const f = held.frozenAt || { x: mouseX, y: mouseY };
-    if (dist(mouseX, mouseY, f.x, f.y) > FREEZE_TOLERANCE) caught(held);
-    return;
-  }
-  const x = mouseX / width + held.grabX;
-  const y = mouseY / height + held.grabY;
+  const x = mouseX / width + held.grabX, y = mouseY / height + held.grabY;
+  held.target = { x: x * width + held.ox, y: y * height + held.oy };   // stepWorld moves it there
   pushUntil = Date.now() + PUSH_TIME;
-  if (held.body) {
-    held.target = { x: x * width + held.ox, y: y * height + held.oy };   // stepWorld moves it
-  } else {
-    held.x = x; held.y = y;                                // picture still loading: no body yet
-    socket.emit('move', { id: held.id, x, y });
-    dirty = true;
-  }
 }
 
 function mouseReleased() {
   if (!held) return;
   letGo(held);
+  // Dropped on the bin: this piece of city is gone for good.
+  // WHY it matters: binned pieces never come back, so their space stays free for plants.
   if (dist(winMouseX, winMouseY, windowWidth - 60, windowHeight - 60) < 50) {
     removePiece(held);
     socket.emit('remove', held.id);
@@ -754,45 +761,59 @@ function mouseReleased() {
 
 
 // ---------------------------------------------------------------
-// 7. KEYS AND WINDOW
+// 14. KEYS AND WINDOW
 // ---------------------------------------------------------------
 function keyPressed() {
-  if (key === ' ') { deal(); sendLayout(); };                              // space: throw the pieces again
-  if (key === 's' || key === 'S') saveCanvas('patchwork9', 'png');   // S: keep this one
+  if (key === ' ') { deal(); sendLayout(); }                      // space: a new city
+  if (key === 's' || key === 'S') saveCanvas('patchwork9', 'png');   // S: keep this picture
 }
 
-// If the window changes size, the page follows. The pieces are stored
-// as shares of the page, so they land in the right place by themselves.
+// The page is the size of the window, whatever the screen. Pieces are
+// stored as shares of the page, so they land in the right place by themselves.
 function windowResized() {
-  resizeCanvas(windowWidth * PAGE, windowHeight * PAGE);
+  resizeCanvas(windowWidth, windowHeight);
   resetWorld();
   dirty = true;
 }
 
+
+// ---------------------------------------------------------------
+// 15. TALKING TO THE OTHERS (through server.js)
+// ---------------------------------------------------------------
 let socket;
 
 function connect() {
-  socket = io();
+  // closeOnBeforeunload: say goodbye when the page is closed or reloaded.
+  // WHY: otherwise the server thinks we are still here for ~45 s, and if
+  // we were the gardener, no plant grows during that time.
+  socket = io({ closeOnBeforeunload: true });
+  // Tell the server this page knows how to grow plants (an old open tab does not).
+  socket.on('connect', () => socket.emit('canGarden'));
 
   socket.on('layout', data => {
     if (!data) return sendLayout();
     deal();
     const dealt = pieces;
     pieces = data
-      .map(d => d.src ? pieceFromData(d)                         // pasted from the gallery
-                      : dealt[d.id] && Object.assign(dealt[d.id], d))  // part of the dealt collage
+      .map(d => d.src ? pieceFromData(d)                               // pasted, or a plant
+                      : dealt[d.id] && Object.assign(dealt[d.id], d))  // part of the dealt city
       .filter(p => p);
     resetWorld();
     dirty = true;
   });
 
+  socket.on('gardener', () => {
+    iAmGardener = true;
+    natureSrcs.forEach(s => galleryImg(s));
+  });
+
   socket.on('add', d => {
     const p = pieceFromData(d);
-    if (p.solo) pieces.push(p); else pieces.unshift(p);
+    if (isPlant(p)) p.born = Date.now();
+    pieces.push(p);
     dirty = true;
   });
 
-  // One piece, or many at once (everything a push moved).
   const moveOne = d => {
     const p = pieces.find(p => p.id === d.id);
     if (!p || p === held) return;
@@ -804,12 +825,17 @@ function connect() {
 
   socket.on('remove', id => {
     const p = pieces.find(p => p.id === id);
-    if (p) removePiece(p);
+    if (!p) return;
+    if (isPlant(p)) killPlant(p);      // a plant pops
+    else removePiece(p);               // a piece of city goes to the bin
     if (p === held) held = null;
     dirty = true;
   });
 
-  socket.on('light', d => setLight(d.phase, d.ms));
+  socket.on('light', d => {
+    if (d.now) clockOffset = d.now - Date.now();   // the server's clock, for the float
+    setLight(d.phase, d.ms, d.round);
+  });
 }
 
 function sendLayout() {

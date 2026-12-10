@@ -20,25 +20,43 @@ app.get('/api/cutouts', (req, res) => {
 // The server remembers the shared collage, so newcomers see the same one
 let layout = null;
 
-// The traffic light (1, 2, 3, soleil), the same for everyone.
-// Green: you may move and add. Red: freeze.
+// The traffic light, the same for everyone.
+// Green (5 s): you may push the city. Red (20 s, 4 times longer): the city comes back.
 // WHY on the server: one light for all, so everyone races the same clock.
-const GREEN = 20000, RED = 10000;   // milliseconds
-let light = { phase: 'green', endsAt: Date.now() + GREEN };
+const GREEN = 5000, RED = 20000;   // milliseconds
+let light = { phase: 'green', endsAt: Date.now() + GREEN, round: 0 };
 // We send "how long is left", not the end time: two computers' clocks never agree.
-const lightData = () => ({ phase: light.phase, ms: light.endsAt - Date.now() });
+// "round" counts the red lights, so every browser shuffles the pile the same way.
+// "now" is the server's clock: the browsers use it to float the city in step.
+const lightData = () => ({ phase: light.phase, ms: light.endsAt - Date.now(), round: light.round, now: Date.now() });
 function nextLight() {
   const green = light.phase === 'red';
-  light = { phase: green ? 'green' : 'red', endsAt: Date.now() + (green ? GREEN : RED) };
+  light = { phase: green ? 'green' : 'red', endsAt: Date.now() + (green ? GREEN : RED),
+            round: light.round + (green ? 0 : 1) };
+  // Green: the city is back home. Our copy follows, so newcomers see it home too.
+  if (green && layout) for (const p of layout) if (p.hx !== undefined) { p.x = p.hx; p.y = p.hy; }
   io.emit('light', lightData());
   setTimeout(nextLight, green ? GREEN : RED);
 }
 setTimeout(nextLight, GREEN);
 
+// The gardener: ONE browser that grows the plants and decides which get
+// crushed, so everyone sees the same garden. If it leaves, the next one takes over.
+let gardener = null;
+function pickGardener() {
+  if (gardener && gardener.connected) return;
+  // Only a page that said "canGarden": an old tab left open with older code cannot grow plants.
+  gardener = [...io.sockets.sockets.values()].find(s => s.connected && s.canGarden) || null;
+  if (gardener) gardener.emit('gardener');
+}
+
 io.on('connection', socket => {
   // Someone arrives: send them the current collage (or null if there is none yet)
   socket.emit('layout', layout);
   socket.emit('light', lightData());
+  socket.on('canGarden', () => { socket.canGarden = true; pickGardener(); });
+  // setTimeout: wait until the leaving browser is really gone before choosing again.
+  socket.on('disconnect', () => { if (socket === gardener) { gardener = null; setTimeout(pickGardener, 0); } });
 
   // Someone dealt a new collage (Space): remember it, send it to everyone else
   socket.on('layout', data => {
@@ -48,7 +66,7 @@ io.on('connection', socket => {
 
   // Someone pasted a piece from the gallery: keep it, tell everyone else
   socket.on('add', d => {
-    if (layout) d.solo ? layout.push(d) : layout.unshift(d);   // same pile order as the browsers
+    if (layout) layout.push(d);   // new pieces go on top, as in the browsers
     socket.broadcast.emit('add', d);
   });
 
