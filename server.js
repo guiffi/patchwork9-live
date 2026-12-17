@@ -3,6 +3,9 @@ const app = express();
 const http = require('http').createServer(app);
 const io = require('socket.io')(http);
 
+// http://localhost:3000 always opens on the welcome page.
+app.get('/', (req, res) => res.sendFile(__dirname + '/public/welcome.html'));
+
 // Hand out everything in the public folder (index.html, sketch.js, cutouts)
 app.use(express.static('public'));
 
@@ -21,9 +24,9 @@ app.get('/api/cutouts', (req, res) => {
 let layout = null;
 
 // The traffic light, the same for everyone.
-// Green (5 s): you may push the city. Red (20 s, 4 times longer): the city comes back.
+// Green (15 s): you may push the city. Red (10 s): the city comes back.
 // WHY on the server: one light for all, so everyone races the same clock.
-const GREEN = 5000, RED = 20000;   // milliseconds
+const GREEN = 15000, RED = 10000;   // milliseconds
 let light = { phase: 'green', endsAt: Date.now() + GREEN, round: 0 };
 // We send "how long is left", not the end time: two computers' clocks never agree.
 // "round" counts the red lights, so every browser shuffles the pile the same way.

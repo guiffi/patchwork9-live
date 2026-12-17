@@ -4,9 +4,9 @@
 // The page is one screen, and it starts as one big cluster of urban
 // pieces (signs, cones, cables...) that fills all of it.
 // A traffic light, the same for everyone, runs the game:
-//   - GREEN (5 s): grab a piece and use it like a bulldozer: it pushes
+//   - GREEN (15 s): grab a piece and use it like a bulldozer: it pushes
 //     the others away. Make a mess, make some white space.
-//   - RED (20 s): hands off. The city comes back like a magnet: every
+//   - RED (10 s): hands off. The city comes back like a magnet: every
 //     urban piece slides back home and the cluster closes again,
 //     pieces landing over and under each other.
 // Wherever there is white space, nature pops up like a plant growing.
@@ -41,8 +41,12 @@ const TILT = 8;
 const PLANT_MIN = 0.03;
 const PLANT_MAX = 0.3;
 // At most this many plants at once, and one new plant at most every SPAWN_EVERY ms.
-const MAX_PLANTS = 30;
-const SPAWN_EVERY = 400;
+// WHY so many, so fast: wherever the city leaves room, nature fills the page.
+const MAX_PLANTS = 80;
+const SPAWN_EVERY = 150;
+// Plants may overlap other plants (never the city), like a thick garden.
+// WHY: plants that keep their distance leave white gaps between them.
+const PLANTS_OVERLAP = true;
 
 // The city is back home this long (ms) before the light turns green.
 // WHY: the page is full again when you are allowed to play.
@@ -422,28 +426,42 @@ function growPlants() {
   lastSpawn = Date.now();
   const srcs = natureSrcs.filter(s => ready(galleryImgs[s]));
   if (!srcs.length || pieces.filter(isPlant).length >= MAX_PLANTS) return;
-  const others = pieces.filter(p => !p.dying && ready(p.img));
-  // A few random tries to find a white spot big enough.
-  // A plant that does not fit tries again smaller, down to PLANT_MIN.
-  // WHY: the gaps between pieces of city are often narrow; a small plant
-  // can still squeeze in where a big one cannot.
-  for (let tries = 0; tries < 40; tries++) {
+  const live = pieces.filter(p => !p.dying && ready(p.img));
+  const plants = live.filter(isPlant);
+  // On red the city is flying home: test against where it will land.
+  // WHY: a plant grown in its path would be crushed a second later.
+  const city = live.filter(isUrban).map(o =>
+    light === 'red' && o.hx !== undefined ? { ...o, x: o.hx, y: o.hy } : o);
+  // A plant fits if it touches no piece of city, even with a margin as wide
+  // as the city's float, and, when plants may overlap, if its middle is not
+  // already inside another plant.
+  // WHY the margin: the city keeps swaying; a plant grown right against
+  // it would be crushed by the next sway.
+  const blocked = p => hitsAny({ ...p, size: p.size + 2 * FLOAT }, city, 10) ||
+    (PLANTS_OVERLAP ? plants.some(o => covers(o, p.x * width, p.y * height))
+                    : hitsAny(p, plants, 10));
+  // Try a few random spots and keep the one with room for the biggest plant.
+  // WHY the biggest: the widest white spaces, far from the city, fill up
+  // first with big nature; small sprouts squeeze into the cracks after.
+  let best = null;
+  for (let tries = 0; tries < 25; tries++) {
     const src = random(srcs);
     const p = {
       id: 'n' + Date.now() + Math.floor(Math.random() * 1e6),
       src, img: galleryImgs[src],
       x: random(0.04, 0.96), y: random(0.06, 0.96),
-      size: random(PLANT_MIN, PLANT_MAX), angle: random(-TILT, TILT),
+      size: random(PLANT_MAX * 0.5, PLANT_MAX), angle: random(-TILT, TILT),
       alpha: 1, solo: true,
     };
-    while (hitsAny(p, others, 10) && p.size > PLANT_MIN) p.size *= 0.75;
-    if (p.size < PLANT_MIN || hitsAny(p, others, 10)) continue;
-    p.born = Date.now();
-    pieces.push(p);
-    socket.emit('add', pieceData(p));
-    dirty = true;
-    return;
+    while (blocked(p) && p.size > PLANT_MIN) p.size *= 0.75;
+    if (p.size < PLANT_MIN || blocked(p)) continue;
+    if (!best || p.size > best.size) best = p;
   }
+  if (!best) return;
+  best.born = Date.now();
+  pieces.push(best);
+  socket.emit('add', pieceData(best));
+  dirty = true;
 }
 
 function crushPlants() {
@@ -476,7 +494,7 @@ function scaleOf(p, now) {
 
 // ---------------------------------------------------------------
 // 8. THE TRAFFIC LIGHT
-// The server runs one light for everyone: green 5 s, red 20 s.
+// The server runs one light for everyone: green 15 s, red 10 s.
 // ---------------------------------------------------------------
 let light = 'green';
 let lightEnds = 0;         // when the light changes, in this computer's clock
